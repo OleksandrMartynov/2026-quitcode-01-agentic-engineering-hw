@@ -128,10 +128,13 @@ Two open tabs share one history. Three rules keep it consistent:
    new generation. A change this tab could not store (quota, blocked) is kept
    with the generation it was made in and re-applied on later updates only
    while that generation is still in storage; the same holds for the result a
-   rewound game takes back from the score. Because the generation is read under
-   the lock from the same atomic value, a clear in another tab is honoured even
-   if its storage event arrives late or never — cleared games never come back,
-   and games played after the clear are kept.
+   rewound game takes back from the score. **With Web Locks**, the generation
+   is read under the lock from the same atomic value, so a clear in another tab
+   is honoured even if its storage event arrives late or never — cleared games
+   never come back, and games played after the clear are kept. Without Web
+   Locks this guarantee does not hold: a tab can read the old generation just
+   before another tab clears and write just after (the lost-update case
+   described in rule 2).
 
 A game keeps its id when you rewind it. Finishing a rewound game therefore
 *replaces* its record (`stats.ts#recordMatch`) — the scoreboard moves the old
