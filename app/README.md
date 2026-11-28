@@ -36,9 +36,11 @@ one screen, or the computer at one of three levels.
   turn; the cell pulses until the position changes (a move, a rewind, a restart).
 - **Match history** — the last 25 finished games, with the player names as they
   were at the time.
-- **Replay** — any stored game can be stepped through move by move or played
-  back automatically, vanished marks included. Positions are rebuilt by the
-  engine from the stored move list, never stored as pictures.
+- **Replay** — every game stored with its move list can be stepped through
+  move by move or played back automatically, vanished marks included.
+  Positions are rebuilt by the engine from that list, never stored as
+  pictures. Records from earlier versions, saved without moves, stay in the
+  history but have no replay (the button is disabled).
 - **Statistics** — results per mode, your win rate per computer level, average
   game length and your best winning streak, derived from the stored history.
   Each record notes whether a move was taken back or a hint was shown; such
@@ -115,9 +117,13 @@ Two open tabs share one history. Three rules keep it consistent:
    clearing — is a read–modify–write applied to the stats **as they are in
    storage at that moment** (`storage.ts#updateStoredStats`), never to the
    tab's own copy, under one Web Lock (`navigator.locks`, name `ttt-lab:stats`)
-   shared by all tabs. Browsers without the Locks API run it synchronously in a
-   single task. Stats received through the `storage` event only refresh the
-   view; they are never written back and decide nothing.
+   shared by all tabs. **Without the Locks API** the update runs as one
+   synchronous block, which serializes updates only *within* a tab:
+   `localStorage` has no cross-tab locking, so another tab can write between
+   this tab's read and write, and one of the two updates can be lost. This PR
+   does not add a separate mechanism for such browsers; all current major
+   browsers ship `navigator.locks`. Stats received through the `storage` event
+   only refresh the view; they are never written back and decide nothing.
 3. **Generations, not events.** *Clear history* writes the empty stats with a
    new generation. A change this tab could not store (quota, blocked) is kept
    with the generation it was made in and re-applied on later updates only
@@ -133,7 +139,7 @@ result out and the new one in, so each game counts exactly once.
 
 ## Tests
 
-`npm test` runs 181 tests in about 3 s; `npm run test:coverage` adds a coverage
+`npm test` runs 182 tests in about 3 s; `npm run test:coverage` adds a coverage
 report and fails if `lib/game/*` drops below its thresholds (95 % of lines). CI
 runs the coverage variant, so the threshold is enforced on every push. The AI
 speed budget (`__checks__/ai-speed.test.ts`, ≤ 250 ms per hard move on 5x5) is a
