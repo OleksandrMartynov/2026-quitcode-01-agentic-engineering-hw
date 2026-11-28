@@ -138,6 +138,20 @@ describe('GameShell', () => {
     expect(screen.queryByText('Back to the empty board')).toBeNull();
   });
 
+  it('lets you clear a score even when the history is empty', () => {
+    // E.g. after another tab repaired corrupted history to [] — the score stays.
+    window.localStorage.setItem(
+      'ttt-lab:stats',
+      JSON.stringify({ history: [], scoreboard: { X: 1, O: 0, draws: 0 }, generation: 'g0' })
+    );
+    mountShell();
+    const clear = hostOf('Clear history');
+    expect(clear.hasAttribute('disabled') || (clear as unknown as { disabled?: boolean }).disabled).toBeFalsy();
+
+    fireEvent.click(clear);
+    expect(JSON.parse(window.localStorage.getItem('ttt-lab:stats')!).scoreboard).toEqual({ X: 0, O: 0, draws: 0 });
+  });
+
   it('survives a corrupted localStorage on first render', () => {
     window.localStorage.setItem('ttt-lab:history', JSON.stringify([{ id: 'x', mode: 'chess' }]));
     window.localStorage.setItem('ttt-lab:settings', '{"mode":"foo"');

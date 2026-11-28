@@ -126,7 +126,14 @@ export const GameShell = () => {
         <ReplayPanel key={`${replayed.id}:${replayed.playedAt}`} record={replayed} onClose={() => setReplayId(null)} />
       )}
 
-      <MatchHistory history={history} onClear={clearHistory} onReplay={setReplayId} />
+      <MatchHistory
+        history={history}
+        canClear={
+          history.length > 0 || scoreboard.X + scoreboard.O + scoreboard.draws > 0
+        }
+        onClear={clearHistory}
+        onReplay={setReplayId}
+      />
 
       <StatsPanel history={history} />
     </main>

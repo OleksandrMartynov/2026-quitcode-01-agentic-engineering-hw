@@ -19,6 +19,12 @@ import type { MatchRecord } from '@/lib/game/types';
 
 type Props = {
   history: MatchRecord[];
+  /**
+   * Whether there is anything to clear. Not just a non-empty history: the
+   * score can hold results whose records are gone (evicted, or the history
+   * repaired to [] by another tab), and clearing resets the score too.
+   */
+  canClear: boolean;
   onClear: () => void;
   onReplay: (id: string) => void;
 };
@@ -51,7 +57,7 @@ const resultLabel = (record: MatchRecord): string => {
   return record.reason === 'timeout' ? `${name} (on time)` : name;
 };
 
-export const MatchHistory = ({ history, onClear, onReplay }: Props) => {
+export const MatchHistory = ({ history, canClear, onClear, onReplay }: Props) => {
   return (
     <section className="panel">
       <div className="app__header">
@@ -63,7 +69,7 @@ export const MatchHistory = ({ history, onClear, onReplay }: Props) => {
           variant="secondary"
           icon="delete"
           compact
-          disabled={history.length === 0}
+          disabled={!canClear}
           onClick={onClear}
         >
           Clear history
