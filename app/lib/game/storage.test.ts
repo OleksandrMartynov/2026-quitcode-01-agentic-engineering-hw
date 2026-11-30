@@ -7,6 +7,7 @@ import {
   betterResult,
   clearPuzzleProgress,
   loadPuzzleProgress,
+  mergePuzzleProgress,
   parsePuzzleProgress,
   recordPuzzleResult,
   loadStats,
@@ -529,6 +530,15 @@ describe('puzzle progress', () => {
     expect(betterResult('shown', 'first-try')).toBe('first-try');
     expect(betterResult('first-try', 'solved')).toBe('first-try');
     expect(betterResult('solved', 'shown')).toBe('solved');
+  });
+
+  it('merges two progress maps, keeping the better result of each puzzle', () => {
+    expect(
+      mergePuzzleProgress(
+        { 'classic-win-a': 'shown', 'classic-win-b': 'first-try' },
+        { 'classic-win-a': 'solved', 'classic-win-b': 'shown', 'classic-win-c': 'shown' }
+      )
+    ).toEqual({ 'classic-win-a': 'solved', 'classic-win-b': 'first-try', 'classic-win-c': 'shown' });
   });
 
   it('records on top of what another tab stored in the meantime', () => {

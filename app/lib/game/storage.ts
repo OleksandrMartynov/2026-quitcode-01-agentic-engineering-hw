@@ -413,6 +413,13 @@ export const loadHistory = (): MatchRecord[] => loadStats().history;
 
 export const loadScoreboard = (): Scoreboard => loadStats().scoreboard;
 
+/** Both maps together, each puzzle with the better of its two results. */
+export const mergePuzzleProgress = (a: PuzzleProgress, b: PuzzleProgress): PuzzleProgress => {
+  const merged: PuzzleProgress = { ...a };
+  for (const [id, result] of Object.entries(b)) merged[id] = betterResult(merged[id], result);
+  return merged;
+};
+
 export const loadPuzzleProgress = (): PuzzleProgress => parsePuzzleProgress(read(KEYS.puzzles));
 
 /**

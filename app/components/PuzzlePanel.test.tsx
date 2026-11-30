@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { PorscheDesignSystemProvider } from '@porsche-design-system/components-react/ssr';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PuzzlePanel } from './PuzzlePanel';
 import { PUZZLE_COUNT, nextSolutionMove, playAttempt, startAttempt, tierPuzzles } from '@/lib/game/puzzles';
 import type { Puzzle } from '@/lib/game/puzzles';
@@ -176,6 +176,36 @@ describe('PuzzlePanel', () => {
     expect(screen.getByText(/Puzzle 6 of 6/)).toBeTruthy();
     fireEvent.click(button('Next puzzle in the set'));
     expect(screen.getByText(/Puzzle 1 of 6/)).toBeTruthy();
+  });
+
+  it('keeps every result storage refused, through later solves and refreshes', () => {
+    mount();
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota');
+    });
+    try {
+      solveFollowingTheEngine(first);
+      fireEvent.click(button('Next puzzle'));
+      solveFollowingTheEngine(second);
+      // Neither write landed, and the second solve must not erase the first.
+      expect(window.localStorage.getItem('ttt-lab:puzzles')).toBeNull();
+      expect(tags()).toContain(`Solved 2 of ${PUZZLE_COUNT}`);
+      expect(tags()).toContain('2 on the first try');
+    } finally {
+      setItem.mockRestore();
+    }
+
+    // Another tab manages to store a third puzzle: it is added, not swapped in.
+    const third = tierPuzzles('classic-win')[2];
+    window.localStorage.setItem('ttt-lab:puzzles', JSON.stringify({ [third.id]: 'shown' }));
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'ttt-lab:puzzles' }));
+    });
+    expect(tags()).toContain(`Solved 3 of ${PUZZLE_COUNT}`);
+
+    // Reset clears the unsaved results too.
+    fireEvent.click(button('Reset progress'));
+    expect(tags()).toContain(`Solved 0 of ${PUZZLE_COUNT}`);
   });
 
   it('reads stored progress, follows other tabs and can be reset', () => {

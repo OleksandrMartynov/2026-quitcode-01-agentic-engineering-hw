@@ -25,8 +25,10 @@ import type { Attempt, Puzzle } from '@/lib/game/puzzles';
 import { otherPlayer } from '@/lib/game/rules';
 import {
   STORAGE_KEYS,
+  betterResult,
   clearPuzzleProgress,
   loadPuzzleProgress,
+  mergePuzzleProgress,
   recordPuzzleResult,
 } from '@/lib/game/storage';
 import type { PuzzleProgress, PuzzleResult } from '@/lib/game/storage';
@@ -177,10 +179,15 @@ export const PuzzlePanel = () => {
   const [tierId, setTierId] = useState(PUZZLE_TIERS[0].id);
   const [index, setIndex] = useState(0);
   // Empty on the server and in the first render; read from storage after mount.
-  const [progress, setProgress] = useState<PuzzleProgress>({});
+  const [stored, setStored] = useState<PuzzleProgress>({});
+  // Results storage refused to keep (full, blocked). They live for this
+  // session only, and every refresh from storage is merged with them — so a
+  // later solve or another tab's update never wipes them out.
+  const [unsaved, setUnsaved] = useState<PuzzleProgress>({});
+  const progress = useMemo(() => mergePuzzleProgress(stored, unsaved), [stored, unsaved]);
 
   useEffect(() => {
-    const refresh = () => setProgress(loadPuzzleProgress());
+    const refresh = () => setStored(loadPuzzleProgress());
     refresh();
     const onStorage = (event: StorageEvent) => {
       if (event.key === null || event.key === STORAGE_KEYS.puzzles) refresh();
@@ -199,9 +206,13 @@ export const PuzzlePanel = () => {
   const solvedInTier = puzzles.filter((candidate) => progress[candidate.id] !== undefined).length;
 
   const solved = (result: PuzzleResult) => {
-    const stored = recordPuzzleResult(puzzle.id, result);
-    // Keep the result for this session even if storage refused the write.
-    setProgress(stored[puzzle.id] === undefined ? { ...stored, [puzzle.id]: result } : stored);
+    const { id } = puzzle;
+    const next = recordPuzzleResult(id, result);
+    setStored(next);
+    // The write did not happen if storage still lacks this result.
+    if (betterResult(next[id], result) !== next[id]) {
+      setUnsaved((current) => ({ ...current, [id]: betterResult(current[id], result) }));
+    }
   };
 
   const goTo = (next: number) => setIndex((next + puzzles.length) % puzzles.length);
@@ -224,7 +235,8 @@ export const PuzzlePanel = () => {
             icon="delete"
             onClick={() => {
               clearPuzzleProgress();
-              setProgress({});
+              setStored({});
+              setUnsaved({});
             }}
           >
             Reset progress

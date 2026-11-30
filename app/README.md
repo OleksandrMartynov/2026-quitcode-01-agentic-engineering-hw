@@ -206,7 +206,9 @@ to how it was solved, parsed like everything else (`parsePuzzleProgress` keeps
 only ids of known sets and known results). Each solve re-reads the stored map
 and adds to it, so puzzles solved in another tab are kept; unlike the stats it
 takes no Web Lock — two tabs solving in the same instant could lose one entry,
-which costs one re-solve, not a wrong score. A puzzle id is a hash of its
+which costs one re-solve, not a wrong score. If storage refuses the write
+(full, blocked), the result is kept for the session and merged into every
+later refresh, so the next solve does not wipe it out. A puzzle id is a hash of its
 canonical position, so progress follows the position, not its place in a list.
 
 A game keeps its id when you rewind it. Finishing a rewound game therefore
@@ -215,7 +217,7 @@ result out and the new one in, so each game counts exactly once.
 
 ## Tests
 
-`npm test` runs 257 tests in about 5 s; `npm run test:coverage` adds a coverage
+`npm test` runs 259 tests in about 5 s; `npm run test:coverage` adds a coverage
 report and fails if `lib/game/*` drops below its thresholds (95 % of lines). CI
 runs the coverage variant, so the threshold is enforced on every push. The AI
 speed budget (`__checks__/ai-speed.test.ts`, ≤ 250 ms per hard move on 5x5) is a
