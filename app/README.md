@@ -41,6 +41,15 @@ one screen, or the computer at one of three levels.
   Positions are rebuilt by the engine from that list, never stored as
   pictures. Records from earlier versions, saved without moves, stay in the
   history but have no replay (the button is disabled).
+- **Game analysis** — *Analyze game* in a replay reviews the game like a chess
+  engine: every position is searched by the same engine the hard computer uses,
+  and the move that was played is graded against the best one — *best*, *good*
+  (the result is unchanged, e.g. a slower win), *mistake* (the result got worse)
+  or *blunder* (a result that was not lost becomes a loss). You get each player's
+  accuracy, a verdict in words for every move, and *Next mistake*. In Classic and
+  Blitz the search reaches the end of the game, so verdicts are exact; in
+  Vanishing and Grand it is depth-limited, and the panel says so — only forced
+  wins and losses are certain there.
 - **Statistics** — results per mode, your win rate per computer level, average
   game length and your best winning streak, derived from the stored history.
   Each record notes whether a move was taken back or a hint was shown; such
@@ -71,9 +80,10 @@ lib/game/           framework-free, pure TypeScript
   rules.ts          line generation and win detection
   engine.ts         applyMove / rewindTo / applyTimeout — the source of truth
   search.ts         a fast mutable mirror of the move rules for the AI search
-  ai.ts             easy / medium / hard move choice
+  ai.ts             easy / medium / hard move choice; `rootScores` — the search value of every move
   stats.ts          match records, the scoreboard and the statistics summary
   replay.ts         rebuilds a stored match move by move; validates move lists
+  analysis.ts       grades every move of a finished game against the engine's search
   notation.ts       cell names (A1, B2, …)
   storage.ts        localStorage with validation of everything it reads
   __checks__/       AI verification games and shared test helpers
@@ -145,7 +155,7 @@ result out and the new one in, so each game counts exactly once.
 
 ## Tests
 
-`npm test` runs 186 tests in about 3 s; `npm run test:coverage` adds a coverage
+`npm test` runs 210 tests in about 4 s; `npm run test:coverage` adds a coverage
 report and fails if `lib/game/*` drops below its thresholds (95 % of lines). CI
 runs the coverage variant, so the threshold is enforced on every push. The AI
 speed budget (`__checks__/ai-speed.test.ts`, ≤ 250 ms per hard move on 5x5) is a
@@ -159,12 +169,13 @@ instrumentation slows the search several times and would make it meaningless.
 | `search.test.ts` | the AI's rule mirror agrees with the engine (differential, 1 200 games) |
 | `ai.test.ts` | legal moves at every level, hints win and block |
 | `replay.test.ts` | replays rebuild every position; 400 random games re-validate |
+| `analysis.test.ts` | verdicts follow game theory (an edge reply to a corner is a blunder), the hard computer is never graded below *best*, accuracy counts *good* moves, 7 mutants killed |
 | `storage.test.ts` | corrupted, legacy and tampered localStorage payloads |
 | `stats.test.ts` | records, scoreboard, replayed games counted once, statistics |
 | `useGame.test.ts` | the hook end to end: storage healing, rewind, hints, AI and blitz timers, two tabs |
 | `components/*.test.tsx` | the whole screen and the replay viewer, clicked through in jsdom, incl. screen-reader announcements |
 | `__checks__/ai-strength.test.ts` | 690 seeded games: hard never loses on 3x3, hard vs hard always draws, Vanishing never draws |
-| `__checks__/ai-speed.test.ts` | every hard move on 4x4 and 5x5 stays under 250 ms (run without coverage) |
+| `__checks__/ai-speed.test.ts` | every hard move on 4x4 and 5x5 stays under 250 ms, and a whole game is analysed in under 3 s (run without coverage) |
 
 All random games are seeded, so a failure replays exactly.
 

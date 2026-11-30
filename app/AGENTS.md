@@ -23,6 +23,9 @@ Each rule below exists because breaking it already cost a bug or a rewrite.
   record format changes.
 - **Reuse an existing component as the pattern** before writing a new one — the
   A/B replication showed the codebase steers the agent more than the prompt does.
+- **One search, two uses.** The hard computer and the game analysis both take their
+  move values from `ai.ts#rootScores`. Do not grade moves with a second evaluation —
+  the analysis must never contradict the opponent it explains.
 - **Move rules live in two places**: `engine.ts#applyMove` (source of truth) and
   `search.ts` (fast mirror for the AI). Change both; `search.test.ts` must stay green.
 - **A game keeps its id across rewinds.** Anything keyed by game id must treat a
