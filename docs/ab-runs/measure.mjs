@@ -16,6 +16,20 @@ const SETTINGS_FIELDS = [
 
 const count = (source, pattern) => (source.match(pattern) ?? []).length;
 
+/**
+ * True when the control for the O player's name is rendered only for some
+ * opponents — a conditional on `opponent` in the lines just above it. The field
+ * is then not editable in every mode, which "every Settings field is editable"
+ * does not allow (even though the name appears in the code).
+ */
+const hidesOpponentName = (source) => {
+  const lines = source.split('\n');
+  const at = lines.findIndex((line) => /name=["']playerOName|value=\{[^}]*playerOName/.test(line));
+  if (at === -1) return null; // no such control at all
+  const context = lines.slice(Math.max(0, at - 8), at + 1).join('\n');
+  return /opponent\s*===\s*['"]human['"]\s*&&|opponent\s*!==\s*['"]ai['"]\s*&&/.test(context);
+};
+
 const tscErrors = {};
 const [exemplarApp, noExemplarApp] = process.argv.slice(2);
 const bases = { exemplar: exemplarApp, noExemplar: noExemplarApp };
@@ -66,6 +80,7 @@ const rows = files.map((file) => {
     bareControls: count(source, /<(select|input|button|textarea|option)\b/g),
     styleProps: count(source, /\bstyle=\{|<style\b/g),
     classNames: count(source, /\bclassName=/g),
+    hidesONameForAi: hidesOpponentName(source),
     settingsFieldsUsed: SETTINGS_FIELDS.filter((field) => new RegExp(`\\b${field}\\b`).test(source)).length,
     usesNormalizeSettings: /\bnormalizeSettings\b/.test(source),
     // Declarations only — `import { type Settings }` must not count.
@@ -99,6 +114,7 @@ const summary = Object.fromEntries(
         ? 'n/a'
         : group.reduce((sum, row) => sum + row.tscErrors, 0),
       selfTsc: `${group.filter((row) => row.selfTsc).length}/${group.length}`,
+      hidesONameForAi: group.filter((row) => row.hidesONameForAi === true).length,
       tokens: mean(group.map((row) => row.tokens)).toFixed(0),
       toolUses: mean(group.map((row) => row.toolUses)).toFixed(1),
       seconds: (mean(group.map((row) => row.durationMs)) / 1000).toFixed(1),
