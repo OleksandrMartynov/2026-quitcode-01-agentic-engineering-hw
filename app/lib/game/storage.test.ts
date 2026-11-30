@@ -318,6 +318,22 @@ describe('updateStoredStats', () => {
     writes.mockRestore();
   });
 
+  it('does not resurrect legacy data when the new key exists but is corrupted', () => {
+    // Old data from before the combined key, and a combined key that is garbage.
+    window.localStorage.setItem('ttt-lab:history', JSON.stringify([validRecord()]));
+    window.localStorage.setItem('ttt-lab:scoreboard', JSON.stringify({ X: 4, O: 2, draws: 1 }));
+    window.localStorage.setItem('ttt-lab:stats', '{not json');
+
+    // The legacy keys are only for a missing combined key, never for a damaged one.
+    expect(loadStats()).toEqual({ history: [], scoreboard: { X: 0, O: 0, draws: 0 }, generation: 'g0' });
+
+    // ...and the next update starts from that, not from the stale legacy score.
+    const done = vi.fn();
+    updateStoredStats((current) => current, done);
+    expect(done.mock.calls[0][0].scoreboard).toEqual({ X: 0, O: 0, draws: 0 });
+    expect(window.localStorage.getItem('ttt-lab:history')).toBeNull(); // legacy keys cleaned up
+  });
+
   it('migrates history and score from the two legacy keys on the first save', () => {
     window.localStorage.setItem('ttt-lab:history', JSON.stringify([validRecord()]));
     window.localStorage.setItem('ttt-lab:scoreboard', JSON.stringify({ X: 4, O: 2, draws: 1 }));

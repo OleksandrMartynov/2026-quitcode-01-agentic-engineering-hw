@@ -528,7 +528,81 @@ describe('blocked storage', () => {
   });
 });
 
+describe('finishing the same game again before the first update ran', () => {
+  /** A Web Locks stand-in that holds every callback until the test releases it. */
+  const holdLocks = () => {
+    const held: (() => void)[] = [];
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (_name: string, callback: () => void) => {
+          held.push(callback);
+          return Promise.resolve();
+        },
+      },
+    });
+    return {
+      /** Runs the oldest held update, like the lock being granted to it. */
+      runNext: () => act(() => held.shift()!()),
+      runAll: () => act(() => { while (held.length) held.shift()!(); }),
+      count: () => held.length,
+    };
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('takes the first result back even if its record was pushed out of the history meanwhile', () => {
+    const locks = holdLocks();
+    const { result } = mount();
+    locks.runAll(); // hydration
+
+    act(() => result.current.startGame(twoPlayers));
+    for (const cell of [0, 3, 1, 4, 2]) act(() => result.current.play(cell)); // X wins — update A is held
+    act(() => result.current.rewind(4));
+    for (const cell of [8, 5]) act(() => result.current.play(cell)); // O wins — update B is held too
+    expect(locks.count()).toBe(2);
+
+    locks.runNext(); // A: this game's X win is stored
+    expect(stored('scoreboard')).toEqual({ X: 1, O: 0, draws: 0 });
+
+    // Meanwhile another tab stores 25 X wins: this game's record falls out of the
+    // history, but its X win is still part of the score (1 + 25).
+    const ownRecord = (stored('history') as Record<string, unknown>[])[0];
+    const others = Array.from({ length: 25 }, (_, i) => ({ ...ownRecord, id: `other-${i}`, moves: null }));
+    writeStats({ history: others, scoreboard: { X: 26, O: 0, draws: 0 } });
+
+    locks.runNext(); // B: the same game finished again — it must take its X win back
+    expect(stored('scoreboard')).toEqual({ X: 25, O: 1, draws: 0 });
+    const history = stored('history') as { id: string; result: string }[];
+    expect(history).toHaveLength(25);
+    expect(history[0].result).toBe('O');
+  });
+});
+
 describe('storage that recovers', () => {
+  it('does not take an unsaved result back from a score that never had it', () => {
+    const { result } = mount();
+    act(() => result.current.startGame(twoPlayers));
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('quota', 'QuotaExceededError');
+    });
+    try {
+      for (const cell of [0, 3, 1, 4, 2]) act(() => result.current.play(cell)); // X wins, unsaved
+    } finally {
+      spy.mockRestore();
+    }
+
+    // Storage works again and another tab has stored three X wins of its own.
+    const others = Array.from({ length: 3 }, (_, i) => ({ ...result.current.history[0], id: `other-${i}`, moves: null }));
+    writeStats({ history: others, scoreboard: { X: 3, O: 0, draws: 0 } });
+
+    // Another game finishes here; the unsaved one is re-applied first. Its own
+    // result must be ADDED to the score — not "taken back" from a score that
+    // does not contain it yet.
+    act(() => result.current.restart());
+    for (const cell of [0, 3, 1, 4, 2]) act(() => result.current.play(cell));
+    expect(stored('scoreboard')).toEqual({ X: 5, O: 0, draws: 0 });
+  });
+
   it('does not bring back a cleared game even if the clear event never arrives', () => {
     const { result } = mount();
     act(() => result.current.startGame(twoPlayers));

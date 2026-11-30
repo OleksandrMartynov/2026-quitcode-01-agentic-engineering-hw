@@ -186,6 +186,25 @@ export const parseScoreboard = (raw: unknown): Scoreboard => {
  * every read falls back to `undefined` (and then to defaults) instead of
  * taking the app down.
  */
+type Stored = { state: 'missing' } | { state: 'corrupt' } | { state: 'ok'; value: unknown };
+
+/** Like `read`, but tells a missing key from one that exists and cannot be parsed. */
+const readValue = (key: string): Stored => {
+  if (typeof window === 'undefined') return { state: 'missing' };
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === null) return { state: 'missing' };
+    try {
+      return { state: 'ok', value: JSON.parse(raw) as unknown };
+    } catch {
+      return { state: 'corrupt' };
+    }
+  } catch {
+    // Storage itself is unavailable: nothing is there to migrate from either.
+    return { state: 'missing' };
+  }
+};
+
 const read = (key: string): unknown => {
   if (typeof window === 'undefined') return undefined;
   try {
@@ -243,8 +262,13 @@ export const parseStats = (raw: unknown): StoredStats => {
  * moves it over.
  */
 export const loadStats = (): StoredStats => {
-  const combined = read(KEYS.stats);
-  if (combined !== undefined) return parseStats(combined);
+  const combined = readValue(KEYS.stats);
+  // Legacy data is for a MISSING combined key only. A key that exists but is
+  // damaged is read as empty (parseStats copes with anything): falling back
+  // to the old keys would bring back a stale score that was already replaced.
+  if (combined.state !== 'missing') {
+    return parseStats(combined.state === 'ok' ? combined.value : undefined);
+  }
   return {
     history: parseHistory(read(KEYS.legacyHistory)),
     scoreboard: parseScoreboard(read(KEYS.legacyScoreboard)),

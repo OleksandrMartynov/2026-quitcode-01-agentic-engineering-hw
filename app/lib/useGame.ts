@@ -33,15 +33,18 @@ export const useGame = () => {
   /** The finished game object that was last written to the stats. */
   const recordedRef = useRef<GameState | null>(null);
   /**
-   * The result the current game last added to the score, and the generation
-   * of the stats it was added to. Kept apart from the history, which can lose
-   * the record (HISTORY_LIMIT, other tabs) while the score still contains it.
-   * After a clear — a new generation — there is nothing left to take back.
+   * The result the current game adds to the score — a cell shared with the
+   * update that adds it, which fills in the generation it counted the result
+   * in. Kept apart from the history, which can lose the record
+   * (HISTORY_LIMIT, other tabs) while the score still contains it. It is set
+   * when the update is QUEUED, so finishing the same game again before that
+   * update has run still finds it. After a clear — a new generation — there is
+   * nothing left to take back.
    */
   const countedRef = useRef<{
     id: string;
     result: MatchRecord['result'];
-    generation: string;
+    generation: string | null;
   } | null>(null);
   /**
    * Changes this tab could not store (storage full or blocked), each with the
@@ -224,22 +227,26 @@ export const useGame = () => {
     recordedRef.current = game;
 
     const record = toMatchRecord(game);
-    const counted = countedRef.current?.id === game.id ? countedRef.current : null;
+    // What this game added to the score before, if anything: the cell of the
+    // update that added it. Fixed here, at queue time, so re-applying this
+    // update later (after a failed save) is deterministic.
+    const previous = countedRef.current?.id === game.id ? countedRef.current : null;
+    const own = { id: game.id, result: record.result, generation: null as string | null };
+    countedRef.current = own;
     // Applied to storage as it is now, not to this tab's copy: a game another
     // tab finished meanwhile is kept even if its storage event has not arrived.
-    // The earlier result is only taken back if it was counted in the
-    // generation that is in storage now, i.e. no clear happened since.
-    commitStats(
-      (current) =>
-        recordMatch(
-          current,
-          record,
-          counted !== null && counted.generation === current.generation ? counted.result : null
-        ),
-      (next) => {
-        countedRef.current = { id: game.id, result: record.result, generation: next.generation };
-      }
-    );
+    commitStats((current) => {
+      // The generation this result is counted in. The update of `previous`
+      // always runs before this one, so its cell is filled in by now; if a
+      // clear happened in between, the generations differ and nothing is taken
+      // back from the cleared score.
+      own.generation = current.generation;
+      return recordMatch(
+        current,
+        record,
+        previous !== null && previous.generation === current.generation ? previous.result : null
+      );
+    });
   }, [game, hydrated, commitStats]);
 
   return {
