@@ -11,8 +11,11 @@ npm run build
 npm run lint
 npm run typecheck  # next typegen + tsc --noEmit
 npm test           # vitest: unit, regression and AI verification checks
-npm run check      # all of the above, in the order CI runs them
+npm run check      # lint, typecheck, coverage tests, speed test and build — in CI's order
 ```
+
+`npm run check` does not install anything or start a server: run `npm ci` first
+on a fresh clone.
 
 Node `^22.22.2 || ^24.15.0 || >=26.0.0` is required — the range `jsdom` (tests) supports; `package.json#engines` declares the same.
 
@@ -133,7 +136,8 @@ Two open tabs share one history. Three rules keep it consistent:
    this tab's read and write, and one of the two updates can be lost. This PR
    does not add a separate mechanism for such browsers; all current major
    browsers ship `navigator.locks`. If the lock request itself fails (e.g. a
-   `SecurityError` in an unusual context) the update runs without it, once; an
+   `SecurityError` in an unusual context) the update runs without it, once —
+   and then it has the same lost-update exposure as the lock-less path; an
    error thrown inside an update is logged and never left as an unhandled
    rejection. Stats received through the `storage` event
    only refresh the view; they are never written back and decide nothing.
@@ -144,10 +148,11 @@ Two open tabs share one history. Three rules keep it consistent:
    rewound game takes back from the score. **With Web Locks**, the generation
    is read under the lock from the same atomic value, so a clear in another tab
    is honoured even if its storage event arrives late or never — cleared games
-   never come back, and games played after the clear are kept. Without Web
-   Locks this guarantee does not hold: a tab can read the old generation just
-   before another tab clears and write just after (the lost-update case
-   described in rule 2).
+   do not come back, and games played after the clear are kept. This holds when
+   every update that matters acquired the lock. It does **not** cover updates
+   that ran without it — no Locks API, or a lock request that failed and fell
+   back: such an update can read the old generation just before another tab
+   clears and write just after (the lost-update case described in rule 2).
 
 A game keeps its id when you rewind it. Finishing a rewound game therefore
 *replaces* its record (`stats.ts#recordMatch`) — the scoreboard moves the old
@@ -155,7 +160,7 @@ result out and the new one in, so each game counts exactly once.
 
 ## Tests
 
-`npm test` runs 210 tests in about 4 s; `npm run test:coverage` adds a coverage
+`npm test` runs 213 tests in about 4 s; `npm run test:coverage` adds a coverage
 report and fails if `lib/game/*` drops below its thresholds (95 % of lines). CI
 runs the coverage variant, so the threshold is enforced on every push. The AI
 speed budget (`__checks__/ai-speed.test.ts`, ≤ 250 ms per hard move on 5x5) is a
