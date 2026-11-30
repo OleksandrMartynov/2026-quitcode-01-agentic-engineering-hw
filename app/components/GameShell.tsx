@@ -69,7 +69,7 @@ export const GameShell = () => {
         <SetupPanel settings={settings} onStart={startGame} onRestart={restart} />
 
         <section className="panel">
-          <StatusBar game={game} secondsLeft={secondsLeft} thinking={aiTurn} />
+          <StatusBar game={game} secondsLeft={secondsLeft} thinking={aiTurn} hint={hintCell} />
 
           <Board game={game} onPlay={play} locked={aiTurn} hint={hintCell} />
 

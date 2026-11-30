@@ -79,9 +79,13 @@ describe('GameShell', () => {
     fireEvent.click(hostOf('Show a hint'));
     expect(document.querySelectorAll('[data-hint="true"]')).toHaveLength(1);
     expect(cells()[2].querySelector('[data-hint="true"]')).not.toBeNull();
+    // A screen-reader user is told where the hint is, without walking the board.
+    expect(lightText(screen.getByRole('status'))).toContain('Suggested move: C1.');
 
     play(8);
     expect(document.querySelectorAll('[data-hint="true"]')).toHaveLength(0);
+    // The suggestion is gone from the announcement with the hint.
+    expect(lightText(screen.getByRole('status'))).not.toContain('Suggested move');
   });
 
   it('opens the replay of a stored game and closes it again', () => {

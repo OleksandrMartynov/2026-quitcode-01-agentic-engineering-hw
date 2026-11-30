@@ -9,12 +9,14 @@ type Props = {
   game: GameState;
   secondsLeft: number | null;
   thinking: boolean;
+  /** The cell the hint points at, if one was asked for in this position. */
+  hint?: number | null;
 };
 
 const nameOf = (game: GameState, player: Player): string =>
   player === 'X' ? game.settings.playerXName : game.settings.playerOName;
 
-export const StatusBar = ({ game, secondsLeft, thinking }: Props) => {
+export const StatusBar = ({ game, secondsLeft, thinking, hint = null }: Props) => {
   const { outcome, settings } = game;
 
   const headline = (() => {
@@ -41,6 +43,9 @@ export const StatusBar = ({ game, secondsLeft, thinking }: Props) => {
         }.`
       : '',
     `${headline}.`,
+    // The hint only changes the label of an unfocused cell; saying it here
+    // spares a screen-reader user from walking the whole board to find it.
+    hint === null ? '' : `Suggested move: ${cellName(hint, settings.size)}.`,
   ]
     .filter(Boolean)
     .join(' ');
