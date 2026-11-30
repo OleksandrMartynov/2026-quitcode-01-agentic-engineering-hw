@@ -122,7 +122,10 @@ Two open tabs share one history. Three rules keep it consistent:
    `localStorage` has no cross-tab locking, so another tab can write between
    this tab's read and write, and one of the two updates can be lost. This PR
    does not add a separate mechanism for such browsers; all current major
-   browsers ship `navigator.locks`. Stats received through the `storage` event
+   browsers ship `navigator.locks`. If the lock request itself fails (e.g. a
+   `SecurityError` in an unusual context) the update runs without it, once; an
+   error thrown inside an update is logged and never left as an unhandled
+   rejection. Stats received through the `storage` event
    only refresh the view; they are never written back and decide nothing.
 3. **Generations, not events.** *Clear history* writes the empty stats with a
    new generation. A change this tab could not store (quota, blocked) is kept
@@ -142,7 +145,7 @@ result out and the new one in, so each game counts exactly once.
 
 ## Tests
 
-`npm test` runs 182 tests in about 3 s; `npm run test:coverage` adds a coverage
+`npm test` runs 186 tests in about 3 s; `npm run test:coverage` adds a coverage
 report and fails if `lib/game/*` drops below its thresholds (95 % of lines). CI
 runs the coverage variant, so the threshold is enforced on every push. The AI
 speed budget (`__checks__/ai-speed.test.ts`, ≤ 250 ms per hard move on 5x5) is a
