@@ -5,7 +5,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Tic-Tac-Toe Lab',
-  description: 'Four game modes and a minimax opponent, built on the Porsche Design System.',
+  description: 'Four game modes, a minimax opponent and engine-proven puzzles, built on the Porsche Design System.',
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {

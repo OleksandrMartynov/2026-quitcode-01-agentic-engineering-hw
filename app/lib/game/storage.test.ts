@@ -2,7 +2,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   HISTORY_LIMIT,
+  PUZZLE_PROGRESS_LIMIT,
   applyPending,
+  betterResult,
+  clearPuzzleProgress,
+  loadPuzzleProgress,
+  parsePuzzleProgress,
+  recordPuzzleResult,
   loadStats,
   updateStoredStats,
   loadHistory,
@@ -476,5 +482,88 @@ describe('load* from a corrupted localStorage', () => {
   it('loads a mixed history without the broken entries', () => {
     window.localStorage.setItem('ttt-lab:history', JSON.stringify([{ id: 'x' }, validRecord()]));
     expect(loadHistory()).toEqual([validRecord()]);
+  });
+});
+
+describe('puzzle progress', () => {
+  it('keeps known puzzle ids with a known result and drops everything else', () => {
+    // Parsed from JSON, as stored data would be — that makes "__proto__" an
+    // own key, which an object literal would not.
+    const raw: unknown = JSON.parse(
+      JSON.stringify({
+        'classic-win-abc12': 'first-try',
+        'grand-win-z9': 'shown',
+        'vanishing-defend-0': 'solved',
+        'unknown-tier-abc': 'solved',
+        'classic-win-': 'solved',
+        'classic-win-ABC': 'solved',
+        'classic-win-12345678': 'solved',
+        'classic-defend-x1': 'perfect',
+        'classic-defend-x2': 1,
+      }).replace(/^\{/, '{"__proto__":"solved",')
+    );
+    const progress = parsePuzzleProgress(raw);
+    expect(Object.getPrototypeOf(progress)).toBe(Object.prototype);
+    expect(progress).toEqual({
+      'classic-win-abc12': 'first-try',
+      'grand-win-z9': 'shown',
+      'vanishing-defend-0': 'solved',
+    });
+  });
+
+  it('reads anything that is not an object as no progress', () => {
+    for (const raw of [undefined, null, 'x', 3, ['classic-win-a']]) {
+      expect(parsePuzzleProgress(raw)).toEqual({});
+    }
+  });
+
+  it('stops at the size limit', () => {
+    const many = Object.fromEntries(
+      Array.from({ length: PUZZLE_PROGRESS_LIMIT + 10 }, (_, i) => [`classic-win-${i.toString(36)}`, 'solved'])
+    );
+    expect(Object.keys(parsePuzzleProgress(many))).toHaveLength(PUZZLE_PROGRESS_LIMIT);
+  });
+
+  it('never lets a worse result replace a better one', () => {
+    expect(betterResult(undefined, 'shown')).toBe('shown');
+    expect(betterResult('shown', 'first-try')).toBe('first-try');
+    expect(betterResult('first-try', 'solved')).toBe('first-try');
+    expect(betterResult('solved', 'shown')).toBe('solved');
+  });
+
+  it('records on top of what another tab stored in the meantime', () => {
+    expect(recordPuzzleResult('classic-win-a', 'solved')).toEqual({ 'classic-win-a': 'solved' });
+    // Another tab solves a different puzzle and improves this one.
+    window.localStorage.setItem(
+      'ttt-lab:puzzles',
+      JSON.stringify({ 'classic-win-a': 'first-try', 'grand-win-b': 'shown' })
+    );
+    expect(recordPuzzleResult('classic-win-c', 'solved')).toEqual({
+      'classic-win-a': 'first-try',
+      'grand-win-b': 'shown',
+      'classic-win-c': 'solved',
+    });
+    expect(recordPuzzleResult('classic-win-a', 'shown')['classic-win-a']).toBe('first-try');
+    expect(loadPuzzleProgress()).toEqual({
+      'classic-win-a': 'first-try',
+      'grand-win-b': 'shown',
+      'classic-win-c': 'solved',
+    });
+  });
+
+  it('survives a corrupted value and a storage that refuses writes', () => {
+    window.localStorage.setItem('ttt-lab:puzzles', '{not json');
+    expect(loadPuzzleProgress()).toEqual({});
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota');
+    });
+    expect(recordPuzzleResult('classic-win-a', 'solved')).toEqual({});
+    setItem.mockRestore();
+  });
+
+  it('clears the progress', () => {
+    recordPuzzleResult('classic-win-a', 'solved');
+    clearPuzzleProgress();
+    expect(loadPuzzleProgress()).toEqual({});
   });
 });

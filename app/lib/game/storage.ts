@@ -7,6 +7,7 @@ import {
   cleanName,
   normalizeSettings,
 } from './types';
+import { PUZZLE_TIERS } from './puzzles';
 import { MAX_STORED_MOVES, movesMatchResult } from './replay';
 import type { MatchRecord, Player, Scoreboard, Settings } from './types';
 
@@ -21,6 +22,8 @@ export const STORAGE_KEYS = {
   /** Before `stats`: history and score in separate keys. Read once to migrate. */
   legacyHistory: 'ttt-lab:history',
   legacyScoreboard: 'ttt-lab:scoreboard',
+  /** Solved puzzles: how each one was solved. Independent of the game stats. */
+  puzzles: 'ttt-lab:puzzles',
 } as const;
 const KEYS = STORAGE_KEYS;
 
@@ -180,6 +183,33 @@ export const parseScoreboard = (raw: unknown): Scoreboard => {
   const count = (value: unknown) => (isCount(value) ? value : 0);
   return { X: count(stored.X), O: count(stored.O), draws: count(stored.draws) };
 };
+
+/**
+ * How a puzzle was solved, from best to worst: on the first try, after one or
+ * more wrong moves, or with the solution shown.
+ */
+export const PUZZLE_RESULTS = ['first-try', 'solved', 'shown'] as const;
+export type PuzzleResult = (typeof PUZZLE_RESULTS)[number];
+export type PuzzleProgress = Record<string, PuzzleResult>;
+
+/** More puzzle ids than this cannot come from the app; the rest is ignored. */
+export const PUZZLE_PROGRESS_LIMIT = 500;
+
+/** A puzzle id is a known tier plus a base-36 hash of the position. */
+const PUZZLE_ID = new RegExp(`^(${PUZZLE_TIERS.map((tier) => tier.id).join('|')})-[0-9a-z]{1,7}$`);
+
+export const parsePuzzleProgress = (raw: unknown): PuzzleProgress => {
+  const progress: PuzzleProgress = {};
+  if (!isObject(raw)) return progress;
+  for (const [id, result] of Object.entries(raw).slice(0, PUZZLE_PROGRESS_LIMIT)) {
+    if (PUZZLE_ID.test(id) && isOneOf(PUZZLE_RESULTS, result)) progress[id] = result;
+  }
+  return progress;
+};
+
+/** A later, worse result never overwrites a better one. */
+export const betterResult = (a: PuzzleResult | undefined, b: PuzzleResult): PuzzleResult =>
+  a === undefined || PUZZLE_RESULTS.indexOf(b) < PUZZLE_RESULTS.indexOf(a) ? b : a;
 
 /**
  * localStorage is unavailable during SSR and can throw in private browsing, so
@@ -382,3 +412,22 @@ export const saveSettings = (settings: Settings): void => {
 export const loadHistory = (): MatchRecord[] => loadStats().history;
 
 export const loadScoreboard = (): Scoreboard => loadStats().scoreboard;
+
+export const loadPuzzleProgress = (): PuzzleProgress => parsePuzzleProgress(read(KEYS.puzzles));
+
+/**
+ * Records a solved puzzle on top of what is stored right now — read fresh, so
+ * a puzzle solved in another tab is kept. Unlike the game stats this takes no
+ * Web Lock: two tabs that solve puzzles in the same instant could still lose
+ * one entry, and the cost of that is solving one puzzle again, not a wrong
+ * score. Returns the progress as stored (unchanged if storage is unavailable).
+ */
+export const recordPuzzleResult = (id: string, result: PuzzleResult): PuzzleProgress => {
+  const progress = loadPuzzleProgress();
+  const next = { ...progress, [id]: betterResult(progress[id], result) };
+  return write(KEYS.puzzles, next) ? next : progress;
+};
+
+export const clearPuzzleProgress = (): void => {
+  write(KEYS.puzzles, {});
+};

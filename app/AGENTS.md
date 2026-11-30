@@ -26,6 +26,12 @@ Each rule below exists because breaking it already cost a bug or a rewrite.
 - **One search, two uses.** The hard computer and the game analysis both take their
   move values from `ai.ts#rootScores`. Do not grade moves with a second evaluation —
   the analysis must never contradict the opponent it explains.
+- **A puzzle is a proof.** `puzzles.ts` checks its claims with an exhaustive AND-OR
+  search, not with `rootScores`: the hard AI is depth-limited in Grand and Vanishing,
+  so its scores would turn "the only solution" into a guess. This is not a second
+  *grading* of moves (the rule above), it answers a different question — "is the line
+  forced?". `puzzles.test.ts` re-proves every puzzle with a brute force on `applyMove`;
+  a change to the generator or the rules must keep it green.
 - **Move rules live in two places**: `engine.ts#applyMove` (source of truth) and
   `search.ts` (fast mirror for the AI). Change both; `search.test.ts` must stay green.
 - **A game keeps its id across rewinds.** Anything keyed by game id must treat a

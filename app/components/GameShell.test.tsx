@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { PorscheDesignSystemProvider } from '@porsche-design-system/components-react/ssr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameShell } from './GameShell';
@@ -16,8 +16,11 @@ const lightText = (element: Element): string =>
     .map((node) => node.textContent)
     .join('');
 
-const cells = () => Array.from(document.querySelectorAll<HTMLElement>('p-button.board__cell'));
-const marks = () => Array.from(document.querySelectorAll('.board__mark'), (mark) => mark.textContent);
+// The game's own board and panel: the page also holds a puzzle board, with a
+// live region of its own, further down.
+const gamePanel = () => document.querySelector<HTMLElement>('.app__layout')!;
+const cells = () => Array.from(gamePanel().querySelectorAll<HTMLElement>('p-button.board__cell'));
+const marks = () => Array.from(gamePanel().querySelectorAll('.board__mark'), (mark) => mark.textContent);
 const hostOf = (text: string | RegExp) =>
   screen.getByText(text).closest('p-button, p-button-pure') as HTMLElement;
 const status = () => lightText(document.querySelector('.status p-tag')!);
@@ -58,10 +61,10 @@ describe('GameShell', () => {
     expect(marks().slice(0, 6)).toEqual(['X', 'X', 'X', 'O', 'O', ' ']);
     expect(status()).toBe('Winner: Ann · 3 in a row');
     // Screen readers hear the last move and the result.
-    expect(lightText(screen.getByRole('status'))).toBe('Ann played C1. Winner: Ann · 3 in a row.');
+    expect(lightText(within(gamePanel()).getByRole('status'))).toBe('Ann played C1. Winner: Ann · 3 in a row.');
     // The finished board is no longer a set of buttons; the winning line is marked.
     expect(cells()).toHaveLength(0);
-    expect(document.querySelectorAll('.board__cell--static[data-won="true"]')).toHaveLength(3);
+    expect(gamePanel().querySelectorAll('.board__cell--static[data-won="true"]')).toHaveLength(3);
     expect(screen.getByLabelText('Row 1, column 1, X, winning line')).toBeTruthy();
     // The score names marks, not today's player names.
     expect(lightText(document.querySelector('.scoreboard__entry p-text:last-child')!)).toBe('X wins');
@@ -80,12 +83,12 @@ describe('GameShell', () => {
     expect(document.querySelectorAll('[data-hint="true"]')).toHaveLength(1);
     expect(cells()[2].querySelector('[data-hint="true"]')).not.toBeNull();
     // A screen-reader user is told where the hint is, without walking the board.
-    expect(lightText(screen.getByRole('status'))).toContain('Suggested move: C1.');
+    expect(lightText(within(gamePanel()).getByRole('status'))).toContain('Suggested move: C1.');
 
     play(8);
     expect(document.querySelectorAll('[data-hint="true"]')).toHaveLength(0);
     // The suggestion is gone from the announcement with the hint.
-    expect(lightText(screen.getByRole('status'))).not.toContain('Suggested move');
+    expect(lightText(within(gamePanel()).getByRole('status'))).not.toContain('Suggested move');
   });
 
   it('opens the replay of a stored game and closes it again', () => {
@@ -127,9 +130,9 @@ describe('GameShell', () => {
   it('announces every move for screen readers', () => {
     window.localStorage.setItem('ttt-lab:settings', JSON.stringify({ opponent: 'human', playerOName: 'Bob' }));
     mountShell();
-    expect(lightText(screen.getByRole('status'))).toBe('You to move.');
+    expect(lightText(within(gamePanel()).getByRole('status'))).toBe('You to move.');
     play(4);
-    expect(lightText(screen.getByRole('status'))).toBe('You played B2. Bob to move.');
+    expect(lightText(within(gamePanel()).getByRole('status'))).toBe('You played B2. Bob to move.');
   });
 
   it('shows the moves without rewind buttons in Blitz', () => {

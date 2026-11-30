@@ -10,6 +10,7 @@ import {
 import { Board } from './Board';
 import { MatchHistory } from './MatchHistory';
 import { MoveHistory } from './MoveHistory';
+import { PuzzlePanel } from './PuzzlePanel';
 import { ReplayPanel } from './ReplayPanel';
 import { Scoreboard } from './Scoreboard';
 import { SetupPanel } from './SetupPanel';
@@ -57,7 +58,7 @@ export const GameShell = () => {
             Tic-Tac-Toe Lab
           </PHeading>
           <PText color="contrast-medium">
-            Four game modes and a minimax opponent, built on the Porsche Design System.
+            Four game modes, a minimax opponent and engine-proven puzzles, built on the Porsche Design System.
           </PText>
           <PText size="xs" color="contrast-medium">
             {`Build ${BUILD_SHA}`}
@@ -136,6 +137,8 @@ export const GameShell = () => {
       />
 
       <StatsPanel history={history} />
+
+      <PuzzlePanel />
     </main>
   );
 };
