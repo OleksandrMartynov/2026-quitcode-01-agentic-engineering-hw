@@ -305,23 +305,45 @@ export const applyPending = (stats: StoredStats, pending: readonly PendingChange
  * so this does not depend on when (or whether) a storage event arrives.
  *
  * `done` receives the resulting stats and the pending list to keep: empty
- * after a successful save.
+ * after a successful save. An error thrown by `change` is logged and `done` is
+ * not called. If the lock itself cannot be taken, the update runs without it
+ * (once — never twice if the callback already ran).
  */
 export const updateStoredStats = (
   change: StatsChange,
   done: (stats: StoredStats, pendingAfter: PendingChange[]) => void,
   pending: () => readonly PendingChange[] = () => []
 ): void => {
+  let ran = false;
   const run = () => {
-    const base = loadStats();
-    const kept = pending().filter((entry) => entry.generation === base.generation);
-    const next = change(applyPending(base, kept));
-    const saved = saveStats(next);
-    done(next, saved ? [] : [...kept, { change, generation: base.generation }]);
+    ran = true;
+    try {
+      const base = loadStats();
+      const kept = pending().filter((entry) => entry.generation === base.generation);
+      const next = change(applyPending(base, kept));
+      const saved = saveStats(next);
+      done(next, saved ? [] : [...kept, { change, generation: base.generation }]);
+    } catch (error) {
+      // A failing change must not leave an unhandled rejection (under the
+      // lock) or crash the caller (without it); the screen simply keeps the
+      // stats it had, and the next update starts from storage again.
+      console.error('stats update failed', error);
+    }
   };
+
+  /** The lock mechanism itself failed (e.g. SecurityError): update without it. */
+  const withoutLock = (error: unknown) => {
+    console.error('Web Locks unavailable, updating without it', error);
+    if (!ran) run();
+  };
+
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
   if (locks && typeof locks.request === 'function') {
-    void locks.request(STATS_LOCK, run);
+    try {
+      locks.request(STATS_LOCK, run).catch(withoutLock);
+    } catch (error) {
+      withoutLock(error);
+    }
   } else {
     run();
   }

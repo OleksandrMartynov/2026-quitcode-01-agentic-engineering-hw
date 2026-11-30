@@ -337,6 +337,86 @@ describe('updateStoredStats', () => {
     expect(window.localStorage.getItem('ttt-lab:scoreboard')).toBeNull();
   });
 
+  describe('when an update fails', () => {
+    /** A Web Locks stand-in that, like the real one, rejects only if the callback does. */
+    const stubLocks = (request: (name: string, callback: () => void) => Promise<unknown>) =>
+      vi.stubGlobal('navigator', { locks: { request } });
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it('logs a change that throws under the lock instead of an unhandled rejection', async () => {
+      stubLocks((_name, callback) => Promise.resolve().then(() => callback()));
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const done = vi.fn();
+      try {
+        updateStoredStats(() => {
+          throw new Error('boom');
+        }, done);
+        await flush();
+        expect(logged).toHaveBeenCalledWith('stats update failed', expect.any(Error));
+        expect(done).not.toHaveBeenCalled();
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it('logs a change that throws without Web Locks too, instead of throwing at the caller', () => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        expect(() =>
+          updateStoredStats(() => {
+            throw new Error('boom');
+          }, vi.fn())
+        ).not.toThrow();
+        expect(logged).toHaveBeenCalledWith('stats update failed', expect.any(Error));
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it('still updates when the lock cannot be taken (e.g. a SecurityError)', async () => {
+      stubLocks(() => Promise.reject(new DOMException('no lock for this origin', 'SecurityError')));
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const done = vi.fn();
+      try {
+        updateStoredStats(
+          (current) => ({ ...current, scoreboard: { ...current.scoreboard, X: current.scoreboard.X + 1 } }),
+          done
+        );
+        await flush();
+        expect(done).toHaveBeenCalledTimes(1);
+        expect(loadScoreboard()).toEqual({ X: 1, O: 0, draws: 0 });
+        // jsdom's DOMException is not an instance of Node's Error, so match by name.
+        expect(logged).toHaveBeenCalledWith(
+          'Web Locks unavailable, updating without it',
+          expect.objectContaining({ name: 'SecurityError' })
+        );
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it('does not run the update twice when the lock request fails after it ran', async () => {
+      // The callback ran, then the request itself rejected.
+      stubLocks(async (_name, callback) => {
+        callback();
+        throw new Error('lock released badly');
+      });
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const done = vi.fn();
+      try {
+        updateStoredStats(
+          (current) => ({ ...current, scoreboard: { ...current.scoreboard, X: current.scoreboard.X + 1 } }),
+          done
+        );
+        await flush();
+        expect(done).toHaveBeenCalledTimes(1);
+        expect(loadScoreboard().X).toBe(1);
+      } finally {
+        logged.mockRestore();
+      }
+    });
+  });
+
   it('runs every update under one Web Lock, one after the other', async () => {
     // A minimal Web Locks stand-in: requests for the same name run in order.
     let queue = Promise.resolve();
