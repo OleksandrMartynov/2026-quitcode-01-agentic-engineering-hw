@@ -8,7 +8,9 @@ import {
   PInlineNotification,
   PText,
 } from '@porsche-design-system/components-react/ssr';
+import { AnalysisPanel } from './AnalysisPanel';
 import { Board } from './Board';
+import { analyzeGame } from '@/lib/game/analysis';
 import { cellName } from '@/lib/game/notation';
 import { replayFrames } from '@/lib/game/replay';
 import { MODES } from '@/lib/game/types';
@@ -37,6 +39,13 @@ export const ReplayPanel = ({ record, onClose }: Props) => {
   const frames = useMemo(
     () => (record.moves === null ? null : replayFrames(record, record.moves)),
     [record]
+  );
+  const [analyzing, setAnalyzing] = useState(false);
+  // Computed only when asked for (it searches every position), and only from a
+  // move list the replay has already accepted.
+  const analysis = useMemo(
+    () => (analyzing && record.moves !== null ? analyzeGame(record, record.moves) : null),
+    [analyzing, record]
   );
   const last = frames === null ? 0 : frames.length - 1;
   const [rawStep, setStep] = useState(last);
@@ -136,7 +145,19 @@ export const ReplayPanel = ({ record, onClose }: Props) => {
         <PButton type="button" variant="secondary" icon="arrow-double-right" compact hideLabel disabled={step === last} onClick={() => goTo(last)}>
           Final position
         </PButton>
+        <PButton
+          type="button"
+          variant="secondary"
+          icon="chart"
+          compact
+          disabled={last === 0}
+          onClick={() => setAnalyzing((on) => !on)}
+        >
+          {analyzing ? 'Hide analysis' : 'Analyze game'}
+        </PButton>
       </div>
+
+      {analysis && <AnalysisPanel record={record} analysis={analysis} step={step} onGoTo={goTo} />}
     </section>
   );
 };

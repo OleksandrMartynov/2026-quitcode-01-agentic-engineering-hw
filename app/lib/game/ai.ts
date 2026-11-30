@@ -8,7 +8,8 @@ import type { GameState } from './types';
 /** How much an open line is worth per mark already in it: 1, 10, 100, 1000... */
 const lineWeight = (marks: number): number => 10 ** (marks - 1);
 
-const WIN_SCORE = 100_000;
+/** Score of a won position; a win in n plies is worth WIN_SCORE - n. */
+export const WIN_SCORE = 100_000;
 
 const emptyCells = (state: GameState): number[] => {
   const cells: number[] = [];
@@ -99,17 +100,25 @@ const minimax = (
   return best;
 };
 
-const chooseHard = (state: GameState): number => {
+export type MoveScore = { cell: number; score: number };
+
+/**
+ * The search value of every legal move for the player on turn, in centre-out
+ * order. The score is from that player's point of view: WIN_SCORE - n for a win
+ * in n plies, the negative for a loss, 0 for a draw, and a line-count
+ * heuristic where the depth cap stops the search first (see `MODES`).
+ *
+ * The hard AI plays the best of these, and the game analysis grades the move
+ * that was actually played against them — one search, two uses.
+ */
+export const rootScores = (state: GameState): MoveScore[] => {
   const cells = emptyCells(state);
   const search = createSearch(state);
   const me = code(state.current);
   const rival = me === 1 ? 2 : 1;
   const depth = MODES[state.settings.mode].searchDepth(cells.length);
 
-  let bestScore = -Infinity;
-  let bestCells: number[] = [];
-
-  for (const cell of centerFirst(cells, state.settings.size)) {
+  return centerFirst(cells, state.settings.size).map((cell) => {
     const removed = doMove(search, cell, me);
     let score: number;
 
@@ -118,16 +127,14 @@ const chooseHard = (state: GameState): number => {
     else score = minimax(search, me, rival, depth - 1, 1, -Infinity, Infinity);
 
     undoMove(search, cell, me, removed);
+    return { cell, score };
+  });
+};
 
-    if (score > bestScore) {
-      bestScore = score;
-      bestCells = [cell];
-    } else if (score === bestScore) {
-      bestCells.push(cell);
-    }
-  }
-
-  return pickRandom(bestCells);
+const chooseHard = (state: GameState): number => {
+  const scores = rootScores(state);
+  const bestScore = Math.max(...scores.map((entry) => entry.score));
+  return pickRandom(scores.filter((entry) => entry.score === bestScore).map((entry) => entry.cell));
 };
 
 /** Wins if it can, blocks if it must, otherwise plays a sensible cell. */

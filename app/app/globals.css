@@ -159,6 +159,12 @@ body {
   width: min(100%, 280px);
 }
 
+/* Long games (Vanishing has no length limit) scroll instead of stretching the page. */
+.analysis__table {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
 /* ── Panels ──────────────────────────────────────────────────────────── */
 
 .scoreboard {

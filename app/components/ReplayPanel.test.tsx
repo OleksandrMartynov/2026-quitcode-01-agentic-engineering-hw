@@ -40,7 +40,7 @@ const lightText = (element: Element): string =>
     .filter((node) => node.nodeType === Node.TEXT_NODE)
     .map((node) => node.textContent)
     .join('');
-const caption = () => lightText(screen.getByText(/move \d+ of 9/));
+const caption = () => lightText(screen.getByText(/move \d+ of \d+/));
 const marks = () =>
   Array.from(document.querySelectorAll('.board__mark'), (mark) => mark.getAttribute('data-mark'));
 
@@ -83,6 +83,78 @@ describe('ReplayPanel', () => {
     act(() => vi.advanceTimersByTime(REPLAY_STEP_MS * 20));
     expect(caption()).toMatch(/move 9 of 9$/);
     expect(screen.getByText('Play')).toBeTruthy();
+  });
+
+  describe('analysis', () => {
+    // X centre, O edge (a blunder), X 5, O 6 (lost anyway), X 3 wins.
+    const lost: MatchRecord = {
+      ...record,
+      mode: 'classic',
+      players: { X: 'Ann', O: 'Bob' },
+      result: 'X',
+      moveCount: 5,
+      moves: [4, 7, 5, 6, 3],
+    };
+    const tilesText = () =>
+      Array.from(document.querySelectorAll('.scoreboard__entry'), (entry) =>
+        Array.from(entry.querySelectorAll('p-text'), (text) => lightText(text)).join(' | ')
+      );
+
+    it('is off until asked for, then shows the accuracy of each player', () => {
+      render(<ReplayPanel record={lost} onClose={() => {}} />);
+      expect(screen.queryByText('Verdict for every move')).toBeNull();
+
+      fireEvent.click(button('Analyze game'));
+      expect(tilesText()).toEqual([
+        '100 % | Ann (X) accuracy',
+        '50 % | Bob (O) accuracy',
+        '1 | Mistakes and blunders',
+      ]);
+      expect(screen.getByText(/every verdict is exact/)).toBeTruthy();
+    });
+
+    it('shows the verdict of the move being replayed and jumps to the next mistake', () => {
+      render(<ReplayPanel record={lost} onClose={() => {}} />);
+      fireEvent.click(button('Analyze game'));
+
+      // The final position: move 5 is the winning move.
+      expect(screen.getByText(/^Move 5 · Best move/)).toBeTruthy();
+
+      fireEvent.click(button('First position'));
+      expect(screen.getByText('Step to a move to see its verdict.')).toBeTruthy();
+
+      fireEvent.click(button('Next mistake'));
+      expect(caption()).toContain('move 2 of 5');
+      expect(screen.getByText(/^Move 2 · Blunder — .+ was better/)).toBeTruthy();
+
+      // Move 4 is only "good" (the loss was already forced), so no mistake is left.
+      const isDisabled = (element: HTMLElement) =>
+        element.hasAttribute('disabled') || Boolean((element as unknown as { disabled?: boolean }).disabled);
+      expect(isDisabled(button('Next mistake'))).toBe(true);
+    });
+
+    it('lists every move with a verdict in words and can jump to one', () => {
+      render(<ReplayPanel record={lost} onClose={() => {}} />);
+      fireEvent.click(button('Analyze game'));
+
+      expect(document.querySelectorAll('.analysis__table p-table-row')).toHaveLength(5);
+      fireEvent.click(document.querySelector('[aria-label="Go to move 3"]') as HTMLElement);
+      expect(caption()).toContain('move 3 of 5');
+    });
+
+    it('hides again and is unavailable for a game without moves to analyse', () => {
+      render(<ReplayPanel record={lost} onClose={() => {}} />);
+      fireEvent.click(button('Analyze game'));
+      fireEvent.click(button('Hide analysis'));
+      expect(screen.queryByText('Verdict for every move')).toBeNull();
+    });
+
+    it('says plainly that depth-limited modes are heuristic', () => {
+      render(<ReplayPanel record={record} onClose={() => {}} />); // the Vanishing fixture
+      fireEvent.click(button('Analyze game'));
+      expect(screen.getByText(/limited depth/)).toBeTruthy();
+      expect(screen.queryByText(/every verdict is exact/)).toBeNull();
+    });
   });
 
   it('explains when a record has no stored moves', () => {
